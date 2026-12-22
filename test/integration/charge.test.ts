@@ -64,6 +64,36 @@ describe('charge(): idempotent initiation', () => {
     expect(await rowCount()).toBe(0);
     expect(fake.pushCalls).toHaveLength(0);
   });
+
+  it('rejects anything that is not E.164 shape', async () => {
+    const pesa = make();
+    const bad = [
+      '0712345678',        // leading zero: national format, not E.164
+      '+254712345678',     // the '+' is not a digit
+      '254 712 345 678',   // spaces
+      '2547123',           // too short
+      '2547123456789012',  // 16 digits: over the E.164 maximum
+      '',
+    ];
+    for (const phone of bad) {
+      await expect(pesa.charge({ ...key(), phone })).rejects.toBeInstanceOf(ValidationError);
+    }
+    expect(await rowCount()).toBe(0);
+    expect(fake.pushCalls).toHaveLength(0);
+  });
+
+  it('accepts non-254 E.164 numbers, as the documented contract always said it did', async () => {
+    const pesa = make();
+    // Uganda, Tanzania, Rwanda. Daraja will refuse these; validate() is not the
+    // place that decides, and the old /^254\d{9}$/ contradicted the field's docs.
+    const good = ['256772123456', '255712345678', '250788123456'];
+    let i = 0;
+    for (const phone of good) {
+      const r = await pesa.charge({ idempotencyKey: `x-${i++}`, ...req, phone });
+      expect(r.state).not.toBe('failed');
+    }
+    expect(fake.pushCalls).toHaveLength(good.length);
+  });
 });
 
 describe('charge(): push outcomes', () => {

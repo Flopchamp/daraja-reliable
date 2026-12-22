@@ -48,7 +48,16 @@ export interface ChargeAgainOptions {
 
 export interface ChargeInput {
   idempotencyKey: string;
-  /** E.164 digits without '+', e.g. 254712345678. */
+  /**
+   * E.164 digits without '+', e.g. 254712345678. Up to 15 digits, no leading zero.
+   *
+   * Validated for E.164 *shape* only, so that the check matches what this comment
+   * has always promised. Daraja's STK Push accepts Kenyan MSISDNs, so a non-254
+   * number passes here and is refused by Safaricom instead — a remote
+   * `NotRetryableError` rather than a local `ValidationError`. That is the
+   * deliberate trade: the narrow check rejected numbers the documented contract
+   * said it accepted, and widening it costs one clear error for one obscure one.
+   */
   phone: string;
   /** Whole KES. */
   amount: number;
@@ -209,7 +218,7 @@ export function fingerprint(i: Pick<ChargeInput, 'phone' | 'amount' | 'accountRe
 
 function validate(i: ChargeInput): void {
   if (!i.idempotencyKey) throw new ValidationError('idempotencyKey is required');
-  if (!/^254\d{9}$/.test(i.phone)) throw new ValidationError('phone must look like 254712345678');
+  if (!/^[1-9]\d{7,14}$/.test(i.phone)) throw new ValidationError('phone must be E.164 digits without a leading +, e.g. 254712345678');
   if (!Number.isInteger(i.amount) || i.amount <= 0) throw new ValidationError('amount must be a positive whole number of KES');
   if (!i.accountRef) throw new ValidationError('accountRef is required');
 }
