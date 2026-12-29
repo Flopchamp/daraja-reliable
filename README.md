@@ -31,7 +31,7 @@ outcome is genuinely unknowable ends up in front of a person instead of being gu
 | Transactional outbox and at-least-once event delivery (`on()` / `dispatch()`) | built, tested |
 | `chargeAgain()`: a deliberate re-push after an ambiguous outcome | built, tested |
 
-149 tests, property tests under [fast-check](https://github.com/dubzzz/fast-check), and the
+Property tests run under [fast-check](https://github.com/dubzzz/fast-check), and the
 state machine is mutation-checked — deleting a guard has to fail a named test or the test
 is decoration. The reconciler and outbox are checked with [Stryker](https://stryker-mutator.io)
 (`npx stryker run`, needs `DATABASE_URL`): 90.5% mutation score over that code, with the
