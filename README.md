@@ -32,7 +32,7 @@ outcome is genuinely unknowable ends up in front of a person instead of being gu
 | `chargeAgain()`: a deliberate re-push after an ambiguous outcome | built, tested |
 
 Property tests run under [fast-check](https://github.com/dubzzz/fast-check), and the
-state machine is mutation-checked — deleting a guard has to fail a named test or the test
+state machine is mutation-checked. Deleting a guard has to fail a named test or the test
 is decoration. The reconciler and outbox are checked with [Stryker](https://stryker-mutator.io)
 (`npx stryker run`, needs `DATABASE_URL`): 90.5% mutation score over that code, with the
 survivors listed in [DESIGN.md](DESIGN.md) and each one explained. Integration tests run against a real Postgres, because row locking is the
@@ -74,7 +74,7 @@ const pesa = createReliableDaraja({
 
 ### Charging
 
-`idempotencyKey` is yours — an invoice id, an order id, anything stable for the payment
+`idempotencyKey` is yours: an invoice id, an order id, anything stable for the payment
 you mean to collect. Call it as many times as you like; the customer is prompted once.
 
 ```ts
@@ -107,8 +107,8 @@ app.post('/mpesa/callback', async (req, res) => {
 });
 ```
 
-`handleCallback` resolves for every input a real endpoint receives — wrong IP, malformed
-body, unknown id, tenth duplicate — so the route can always answer 200. `applied` is true
+`handleCallback` resolves for every input a real endpoint receives (wrong IP, malformed
+body, unknown id, tenth duplicate), so the route can always answer 200. `applied` is true
 for exactly one delivery of a given outcome: the one that moved the charge. Do your
 fulfilment behind that flag and it runs once.
 
@@ -117,7 +117,7 @@ Two details that matter more than they look:
 - **`rawBody` must be the unparsed request bytes.** The raw payload is retained for replay
   and for the audit trail, and a re-serialised body is not what Safaricom sent.
 - **`sourceIp` must be the real peer address.** Behind a proxy, `req.ip` is the proxy
-  unless trust-proxy is configured correctly — get it wrong and the allowlist either
+  unless trust-proxy is configured correctly. Get it wrong and the allowlist either
   rejects every genuine callback or trusts a spoofed `X-Forwarded-For`.
 
 ### Crash recovery
@@ -157,7 +157,7 @@ For every charge past `callbackDeadlineMs` (default 4 minutes) it calls STK Push
 
 ### Events
 
-Every outcome that needs something to happen next — fulfil an order, refund, page a human —
+Every outcome that needs something to happen next (fulfil an order, refund, page a human)
 is written to an outbox **in the same SQL statement as the transition**. The event exists if
 and only if the transition committed; there is no window where the charge moved and the
 event was lost, or the event exists for a move that rolled back.
@@ -177,7 +177,7 @@ Event types: `settled`, `failed`, `unresolved`, `discrepancy`.
 
 Delivery is **at-least-once**. A handler that throws keeps its event, and it is redelivered
 after `redeliveryDelayMs` (default 30 s) with `attempt` incremented. So a handler can run
-twice for one event and **must be idempotent** — key your fulfilment on `charge.id`. If no
+twice for one event and **must be idempotent**: key your fulfilment on `charge.id`. If no
 handler is registered for a type, its events stay queued rather than being consumed, so a
 process that starts later still delivers them. Concurrent dispatchers deliver each event to
 one claimer at a time.
@@ -245,7 +245,7 @@ legal edges as an explicit set. Nothing writes a state the function did not retu
 |---|---|
 | `pending` | Intent is durable; the push has not been accounted for yet |
 | `awaiting_callback` | Safaricom accepted the push and we hold the `CheckoutRequestID` |
-| `push_unknown` | The push may have reached the customer, but its response was lost — so there is no id to query with |
+| `push_unknown` | The push may have reached the customer, but its response was lost, so there is no id to query with |
 | `unresolved` | Out of automatic options. A person decides |
 | `settled` / `failed` | Terminal. Nothing moves a charge out of these |
 
@@ -253,7 +253,7 @@ Two things it refuses to do, both deliberate:
 
 **It will not settle a charge it cannot identify.** A `push_unknown` charge has no
 `CheckoutRequestID`, so matching an incoming payment on `(phone, amount, accountRef)` is a
-heuristic, not proof — two customers can pay the same amount against the same reference in
+heuristic, not proof. Two customers can pay the same amount against the same reference in
 the same minute. Such a charge is resolvable only by `manual_resolve`. This is enforced
 inside `next()`, where the property tests can reach it, rather than in calling code.
 
@@ -265,7 +265,7 @@ phone, nothing more. Only a callback or a successful STK Push Query settles a ch
 The one bug found so far is worth describing, because the fix shaped the design.
 
 `apply()` read a charge, decided with `next()`, then compare-and-set. On a CAS miss it gave
-up. But **a CAS miss means the state moved, not that the event was inapplicable** — the
+up. But **a CAS miss means the state moved, not that the event was inapplicable**: the
 decision was made against a view that had since gone stale. That lost money two ways: a
 successful push whose `CheckoutRequestID` was discarded because a recovery sweep had
 overtaken it, and a callback dropped because it landed exactly as the reconciler gave up,
