@@ -111,7 +111,10 @@ export function fetchAdapter(o: FetchAdapterOptions): Transport {
         if (err instanceof HttpStatusError && err.httpStatus < 500) throw new PushRejectedError(err.message);
         throw err;
       }
-      if (raw.ResponseCode !== '0') {
+      // Daraja returns this as "0" in some environments and 0 in others. Comparing the
+      // raw value against the string reported an accepted push as rejected, which makes
+      // the caller retry and prompts the customer twice. stkQuery normalises the same way.
+      if (String(raw.ResponseCode) !== '0') {
         throw new PushRejectedError(`ResponseCode ${String(raw.ResponseCode)}: ${String(raw.ResponseDescription ?? '')}`);
       }
       return {

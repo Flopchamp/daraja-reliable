@@ -123,6 +123,14 @@ describe('fetchAdapter', () => {
     }
   });
 
+  it('accepts ResponseCode as a JSON number, not only as a string', async () => {
+    const { f } = mockFetch(() => ({ body: { ResponseCode: 0, CheckoutRequestID: 'ws_CO_n', MerchantRequestID: 'mn' } }));
+    expect(await fetchAdapter({ ...base, fetch: f }).stkPush(req)).toEqual({ checkoutRequestId: 'ws_CO_n', merchantRequestId: 'mn' });
+
+    const rejected = await fetchAdapter({ ...base, fetch: mockFetch(() => ({ body: { ResponseCode: 1, ResponseDescription: 'nope' } })).f }).stkPush(req).catch((e) => e);
+    expect(rejected).toBeInstanceOf(PushRejectedError);
+  });
+
   it('a hung request times out as an ambiguous error and is not retried', async () => {
     let pushes = 0;
     const f = (async (url: string | URL, init?: RequestInit) => {
