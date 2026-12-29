@@ -1,6 +1,6 @@
 {
   "name": "daraja-reliable",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Idempotency, replay protection and reconciliation for M-Pesa STK Push, above any Daraja SDK.",
   "license": "MIT",
   "author": "Harrison Onyango Aloo",
