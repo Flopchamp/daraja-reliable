@@ -114,7 +114,7 @@ export function next(c: ChargeView, e: Event): State | null {
 `unresolved` is reached by two routes, and they are not equally trustworthy.
 
 From `awaiting_callback`, after repeated query failures, the `CheckoutRequestID` is
-stored — so a late callback is genuine evidence from Safaricom and may resolve the
+stored, so a late callback is genuine evidence from Safaricom and may resolve the
 charge. From `push_unknown` no id was ever stored, because STK Push returns the only
 correlation id in the response that was lost. Nothing can honestly bind there, and
 matching on `(phone, amount, accountRef)` is a heuristic, not proof: two customers can
@@ -122,7 +122,7 @@ pay the same amount against the same reference in the same minute.
 
 The state alone cannot tell those apart, so a `next(state, event)` signature pushes the
 guard out into the callback-lookup code, where the exhaustive property test cannot reach
-it — a test that passes while the hazard lives elsewhere. `checkoutRequestId === null`
+it (a test that passes while the hazard lives elsewhere). `checkoutRequestId === null`
 puts it back inside the function. An unidentified charge is therefore resolvable only by
 `manual_resolve`, which is the intended guarantee.
 
@@ -134,10 +134,10 @@ miss it recorded `ignored` and stopped. That is wrong, and it cost money twice:
 - **`recover()` sweeping a push still in flight.** The sweep moves the row to
   `push_unknown`; the push then succeeds; the CAS expecting `pending` misses, and the
   `CheckoutRequestID` riding in its patch is discarded. The customer has paid, and the
-  callback arrives as `unknown_charge` — unbindable for good.
+  callback arrives as `unknown_charge`, unbindable for good.
 - **A callback landing as the reconciler gives up.** `query_failed` moves the row to
   `unresolved`; the in-flight callback's CAS misses. `next(unresolved, callback)` returns
-  `settled`, so it *was* applicable — but it is thrown away and a person has to resolve a
+  `settled`, so it *was* applicable, but it is thrown away and a person has to resolve a
   charge Safaricom already confirmed. The two timers are deliberately set to the same
   window, so this is not an edge case.
 
@@ -145,7 +145,7 @@ One root cause: **a CAS miss means the state moved, not that the event was inapp
 `next()` was decided against a view that is now stale. Two changes:
 
 1. **Re-read and re-decide on a miss**, bounded by `MAX_CAS_ATTEMPTS`. Exactly-once is
-   preserved by the CAS itself, not by deciding only once — a loser that re-reads a
+   preserved by the CAS itself, not by deciding only once: a loser that re-reads a
    terminal row gets `null` from `next()` and reports `already_terminal`.
 2. **Persist `checkoutRequestId` in its own statement** (`SET checkout_request_id =
    COALESCE(checkout_request_id, $2) WHERE id = $1`), before the transition is attempted.
@@ -156,13 +156,13 @@ One root cause: **a CAS miss means the state moved, not that the event was inapp
 `push_unknown->awaiting_callback` becomes a legal edge as a consequence: a push response
 that arrives after the sweep wrote the charge off carries the id, which is strictly more
 information than we had. Learning identity is an upgrade, not a regression. `unresolved`
-is deliberately excluded — a charge on a person's desk is not taken back off it behind
+is deliberately excluded: a charge on a person's desk is not taken back off it behind
 their back, though its id is still recorded so a later callback can settle it.
 
 Mutation-checked: disabling the retry, the separate identity write, or the new edge each
 fails at least one test. The identity write initially survived, because the retry path
 carries the patch into `transition`'s own `COALESCE`; the surviving mutant was the signal
-for the missing case — a push response arriving once the charge has already reached
+for the missing case: a push response arriving once the charge has already reached
 `unresolved`, where no transition is taken to carry the id at all.
 
 ## Reconciler and outbox (Weekend 4)
@@ -185,7 +185,7 @@ second CTE inserts into `dr_outbox` from the rows the first returned.
 - Only `settled`, `failed` and `unresolved` are announced, and only when the state actually
   changed (`state <> $2`). Moves like `pending -> awaiting_callback` write none.
 - `discrepancy` is the exception: it is not a transition, so it goes through
-  `appendOutbox` — raised when two sources of truth disagree about a charge that is already
+  `appendOutbox`, raised when two sources of truth disagree about a charge that is already
   terminal (a callback vs. the recorded state, or a reconciler query vs. a callback).
   Forward-only means we never overwrite; we say so instead.
 
@@ -199,7 +199,7 @@ adding a retry table. `attempts` is incremented on claim and handed to the handl
 
 Exactly-once delivery to arbitrary application code is not available: the handler's side
 effect and `delivered_at` cannot share a transaction. So the contract is stated rather than
-hidden — handlers must be idempotent, keyed on `charge.id`.
+hidden: handlers must be idempotent, keyed on `charge.id`.
 
 Decisions that look arbitrary and are not:
 
@@ -373,11 +373,11 @@ manual check, not Stryker; `stryker.config.json` does not yet include this code.
    automatic event. (`pending` is excluded: a definitively refused push goes straight to
    `failed` and needs no id, because nothing was queued.)
 4. `push_accepted` yields `awaiting_callback` from exactly `pending` and `push_unknown`,
-   and `null` everywhere else — including `unresolved`, which a human owns.
-5. Safaricom's evidence — `callback`, `query_result`, `query_failed` — cannot move a
+   and `null` everywhere else, including `unresolved`, which a human owns.
+5. Safaricom's evidence (`callback`, `query_result`, `query_failed`) cannot move a
    charge with no id, from any state.
 
-The effect-level property — that no event sequence produces two "send push" effects —
+The effect-level property (that no event sequence produces two "send push" effects)
 needs the store's compare-and-set and belongs to Weekend 2.
 
 Each of these must be mutation-checked: deleting the `NEEDS_CHECKOUT_ID` guard has to
@@ -402,7 +402,7 @@ Type normalisation: `parseStkCallback().resultCode` is a number, `status.stkPush
 Weekend 3 note: the callback handler looks a charge up by `CheckoutRequestID`, which
 cannot match a `push_unknown` row. When the candidate match on
 `(phone, amount, accountRef)` is added, it must only attach the candidate id to the
-`unresolved` event for a human to read — never feed that charge to `next()` as if the
+`unresolved` event for a human to read. Never feed that charge to `next()` as if the
 payload were proof. The guard makes that safe by construction rather than by discipline.
 
 ## Matrix changes (replace/add rows in section 10)
