@@ -53,7 +53,7 @@ export interface ChargeInput {
    *
    * Validated for E.164 *shape* only, so that the check matches what this comment
    * has always promised. Daraja's STK Push accepts Kenyan MSISDNs, so a non-254
-   * number passes here and is refused by Safaricom instead — a remote
+   * number passes here and is refused by Safaricom instead: a remote
    * `NotRetryableError` rather than a local `ValidationError`. That is the
    * deliberate trade: the narrow check rejected numbers the documented contract
    * said it accepted, and widening it costs one clear error for one obscure one.
@@ -191,7 +191,7 @@ export interface Reliable {
    * `olderThanMs` MUST exceed your transport's total timeout, retries included. A charge
    * is `pending` for as long as the push is in flight, so a window shorter than that
    * sweeps up live requests and churns healthy charges into `push_unknown`. That is no
-   * longer destructive — a late push response is now recognised and its id retained —
+   * longer destructive (a late push response is now recognised and its id retained),
    * but it is pointless work. Minutes, not seconds.
    */
   recover(opts: { olderThanMs: number }): Promise<Charge[]>;
@@ -356,7 +356,7 @@ export function createReliableDaraja(opts: ReliableOptions): Reliable {
    * Send the push for a row we just created, and record what happened. The transport call is
    * isolated so a store error while RECORDING the outcome is never mistaken for a transport
    * outcome: it propagates rather than being read as a push failure. Where that leaves the row
-   * depends on how far apply() got — still `pending`, for recover() to pick up, or already
+   * depends on how far apply() got: still `pending`, for recover() to pick up, or already
    * transitioned with only the audit write lost. Either way the state is never a lie about the
    * push. A definitive refusal fails the charge; anything else may have reached the customer.
    */

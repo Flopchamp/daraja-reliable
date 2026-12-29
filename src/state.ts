@@ -34,7 +34,7 @@ export const QUERY_FAILURE_LIMIT = 3;
  * STK Push takes no caller-supplied correlation id: `CheckoutRequestID` exists
  * only in the push response. A charge that lost that response therefore has
  * nothing for a callback or a query to bind to, and matching one on
- * (phone, amount, accountRef) is a heuristic rather than proof — two customers
+ * (phone, amount, accountRef) is a heuristic rather than proof: two customers
  * can pay the same amount against the same reference in the same minute. So
  * these events must not move a charge we cannot identify, however suggestive
  * the payload looks. Such a charge is resolvable only by a human.
@@ -73,7 +73,7 @@ export function next(c: ChargeView, e: Event): State | null {
   switch (e.type) {
     case 'push_accepted':
       // Also from push_unknown. A push response can arrive after a recovery sweep has
-      // already written the charge off, and it carries the CheckoutRequestID — strictly
+      // already written the charge off, and it carries the CheckoutRequestID, strictly
       // MORE information than we had. Learning identity is an upgrade, not a regression.
       // Deliberately NOT from unresolved: that is a human's queue, and a charge placed
       // there must not be emptied out of it by a late arrival behind their back.

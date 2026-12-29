@@ -86,7 +86,7 @@ export interface Store {
    * without it no callback or query can ever be bound to this charge.
    *
    * It is therefore persisted on its own, never as a passenger on a state transition that
-   * might lose a compare-and-set race — losing that race must not be able to discard it.
+   * might lose a compare-and-set race. Losing that race must not be able to discard it.
    * Idempotent and state-independent: first write wins, later writes are no-ops, and the
    * current charge comes back either way.
    */

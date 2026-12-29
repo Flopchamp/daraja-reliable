@@ -87,7 +87,7 @@ describe('state machine properties', () => {
         // `pending` is the normal route. `push_unknown` is the late one: a push response
         // that arrived after a recovery sweep had already written the charge off. It
         // carries the CheckoutRequestID, so accepting it adds information.
-        // Everywhere else — including `unresolved`, which a human owns — it is inert.
+        // Everywhere else (including `unresolved`, which a human owns) it is inert.
         if (c.state === 'pending' || c.state === 'push_unknown') return n === 'awaiting_callback';
         return n === null;
       }),
