@@ -13,3 +13,5 @@ export { kepasAdapter } from './adapters/kepas.js';
 export type { KepasLike, KepasAdapterOptions } from './adapters/kepas.js';
 export { fetchAdapter } from './adapters/fetch.js';
 export type { FetchAdapterOptions } from './adapters/fetch.js';
+export { darajaTsAdapter } from './adapters/daraja-ts.js';
+export type { DarajaTsLike, DarajaTsAdapterOptions } from './adapters/daraja-ts.js';

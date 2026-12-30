@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { kepasAdapter, type KepasLike } from '../../src/adapters/kepas.js';
 import { fetchAdapter, password, timestamp } from '../../src/adapters/fetch.js';
+import { darajaTsAdapter, type DarajaTsLike } from '../../src/adapters/daraja-ts.js';
 import { PushRejectedError } from '../../src/transport.js';
 
 const req = { phone: '254712345678', amount: 1500, accountRef: 'INV-1' };
@@ -153,5 +154,118 @@ describe('fetchAdapter', () => {
 
   it('timestamp is zero-padded UTC', () => {
     expect(timestamp(new Date(Date.UTC(2026, 0, 2, 3, 4, 5)))).toBe('20260102030405');
+  });
+});
+
+describe('darajaTsAdapter', () => {
+  function tsWith(push: () => Promise<unknown>, query?: () => Promise<unknown>): DarajaTsLike {
+    return {
+      stkPush: push as DarajaTsLike['stkPush'],
+      stkQuery: (query ?? (async () => ({ ResultCode: '0' }))) as DarajaTsLike['stkQuery'],
+    };
+  }
+  const pushOk = (ResponseCode: unknown = '0') => async () => ({
+    MerchantRequestID: 'mr-1',
+    CheckoutRequestID: 'ws_CO_1',
+    ResponseCode,
+    ResponseDescription: 'Success. Request accepted for processing',
+  });
+
+  it.each([
+    ['ValidationError', {}],
+    ['MissingConfigError', {}],
+    ['InvalidPhoneNumberError', {}],
+    ['InvalidAmountError', {}],
+    ['InvalidUrlError', {}],
+    ['InvalidEnvironmentError', {}],
+    ['MpesaAuthError', { statusCode: 401 }],
+    ['MpesaResponseError', { statusCode: 400 }],
+    ['MpesaResponseError', { statusCode: 404 }],
+  ])('%s %j is a definitive refusal', async (name, extra) => {
+    const t = darajaTsAdapter(tsWith(async () => { throw named(name, extra); }));
+    await expect(t.stkPush(req)).rejects.toBeInstanceOf(PushRejectedError);
+  });
+
+  it.each([
+    ['TimeoutError', {}],
+    ['MpesaNetworkError', {}],
+    ['MpesaResponseError', { statusCode: 500 }],
+    ['MpesaResponseError', { statusCode: 503 }],
+    ['MpesaResponseError', {}], // status unreadable, so we must not call it a refusal
+    ['SomethingNobodyHasSeen', {}],
+  ])('%s %j is ambiguous and is rethrown unchanged', async (name, extra) => {
+    const thrown = named(name, extra);
+    const t = darajaTsAdapter(tsWith(async () => { throw thrown; }));
+    await expect(t.stkPush(req)).rejects.toBe(thrown);
+  });
+
+  it('unwraps MaxRetriesExceededError instead of classifying the wrapper', async () => {
+    const refusal = darajaTsAdapter(tsWith(async () => {
+      throw named('MaxRetriesExceededError', { cause: named('ValidationError') });
+    }));
+    await expect(refusal.stkPush(req)).rejects.toBeInstanceOf(PushRejectedError);
+
+    const ambiguous = darajaTsAdapter(tsWith(async () => {
+      throw named('MaxRetriesExceededError', { cause: named('TimeoutError') });
+    }));
+    await expect(ambiguous.stkPush(req)).rejects.not.toBeInstanceOf(PushRejectedError);
+
+    const bare = darajaTsAdapter(tsWith(async () => { throw named('MaxRetriesExceededError'); }));
+    await expect(bare.stkPush(req)).rejects.not.toBeInstanceOf(PushRejectedError);
+  });
+
+  it.each([['0'], [0]])('accepts ResponseCode %o, string or number', async (code) => {
+    const t = darajaTsAdapter(tsWith(pushOk(code)));
+    expect(await t.stkPush(req)).toEqual({ checkoutRequestId: 'ws_CO_1', merchantRequestId: 'mr-1' });
+  });
+
+  it.each([['1'], [1], ['00']])('refuses ResponseCode %o', async (code) => {
+    const t = darajaTsAdapter(tsWith(pushOk(code)));
+    await expect(t.stkPush(req)).rejects.toBeInstanceOf(PushRejectedError);
+  });
+
+  it('refuses a response carrying no ResponseCode at all', async () => {
+    // Not folded into the table above: passing undefined there hits pushOk's default and
+    // silently tests "0" instead. The fixture would have encoded the opposite of the case.
+    const t = darajaTsAdapter(tsWith(async () => ({ MerchantRequestID: 'mr-1', CheckoutRequestID: 'ws_CO_1' })));
+    await expect(t.stkPush(req)).rejects.toBeInstanceOf(PushRejectedError);
+  });
+
+  it('maps accountRef to accountReference and passes the callback through', async () => {
+    const seen: unknown[] = [];
+    const t = darajaTsAdapter(
+      tsWith(async (...a: unknown[]) => { seen.push(a[0]); return (await pushOk()()); }),
+      undefined,
+    );
+    await t.stkPush(req);
+    expect(seen[0]).toMatchObject({ amount: 1500, phone: '254712345678', accountReference: 'INV-1', transactionDesc: 'Payment' });
+    expect(seen[0]).not.toHaveProperty('callbackUrl');
+
+    const withCb = darajaTsAdapter(tsWith(async (...a: unknown[]) => { seen.push(a[0]); return (await pushOk()()); }), {
+      callbackUrl: 'https://x.test/cb',
+      description: 'Invoice 1',
+    });
+    await withCb.stkPush(req);
+    expect(seen[1]).toMatchObject({ callbackUrl: 'https://x.test/cb', transactionDesc: 'Invoice 1' });
+  });
+
+  it.each([
+    [{}, { status: 'processing' }],
+    [{ ResultCode: '' }, { status: 'processing' }],
+    [{ ResultCode: '0' }, { status: 'done', resultCode: 0 }],
+    [{ ResultCode: 0 }, { status: 'done', resultCode: 0 }],
+    [{ ResultCode: '1032' }, { status: 'done', resultCode: 1032 }],
+  ])('stkQuery %j resolves to %j', async (body, want) => {
+    const t = darajaTsAdapter(tsWith(pushOk(), async () => body));
+    expect(await t.stkQuery('ws_CO_1')).toEqual(want);
+  });
+
+  it('stkQuery never guesses: an unparseable code and a thrown error both propagate', async () => {
+    const bad = darajaTsAdapter(tsWith(pushOk(), async () => ({ ResultCode: 'later' })));
+    await expect(bad.stkQuery('ws_CO_1')).rejects.toThrow(/unparseable ResultCode "later"/);
+
+    const thrown = named('MaxRetriesExceededError');
+    const dead = darajaTsAdapter(tsWith(pushOk(), async () => { throw thrown; }));
+    await expect(dead.stkQuery('ws_CO_1')).rejects.toBe(thrown);
   });
 });
