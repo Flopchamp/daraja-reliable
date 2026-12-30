@@ -26,7 +26,7 @@ outcome is genuinely unknowable ends up in front of a person instead of being gu
 | Initiation, idempotency, crash recovery | built, tested |
 | Callback handling, replay protection, origin allowlist | built, tested |
 | Postgres store with compare-and-set transitions and leases | built, tested |
-| Transports: raw `fetch`, `@kepas/daraja-js` adapter | built, tested |
+| Transports: raw `fetch`, `@kepas/daraja-js` and `daraja-ts` adapters | built, tested |
 | Reconciler sweep (`reconcile()`): resolves charges whose callback never arrived | built, tested |
 | Transactional outbox and at-least-once event delivery (`on()` / `dispatch()`) | built, tested |
 | `chargeAgain()`: a deliberate re-push after an ambiguous outcome | built, tested |
@@ -71,6 +71,36 @@ const pesa = createReliableDaraja({
   trustedSourceIps: ['196.201.214.0/24'],
 });
 ```
+
+### Transports
+
+`transport` is the only thing this library needs from an SDK: two methods, `stkPush` and
+`stkQuery`. Three adapters ship with it.
+
+`fetchAdapter` talks to Daraja directly and pulls in nothing. It is what the example above
+uses. `kepasAdapter` wraps a [`@kepas/daraja-js`](https://www.npmjs.com/package/@kepas/daraja-js)
+client and `darajaTsAdapter` wraps a [`daraja-ts`](https://www.npmjs.com/package/daraja-ts)
+one. Neither package is a dependency here. Both adapters take the client you already built,
+matched structurally, so you choose the version and this library does not.
+
+```ts
+import { Mpesa } from 'daraja-ts';
+import { darajaTsAdapter } from 'daraja-reliable';
+
+const mpesa = new Mpesa({ ...credentials, maxRetries: 0 }); // the 0 matters, see below
+const transport = darajaTsAdapter(mpesa, { callbackUrl: 'https://your.app/mpesa/callback' });
+```
+
+**Give a `daraja-ts` client `maxRetries: 0`.** In 2.1.0 it marks the STK push
+non-idempotent, which is the right call, but that flag is read only on the timeout and
+network paths. A push answered with HTTP 5xx or 429 is sent again, up to `maxRetries` more
+times. Safaricom can return a 5xx after it has already accepted the push and queued the
+prompt, so a retry there prompts the customer a second time, below the state machine, where
+nothing in this library can see it or write it down. The adapter cannot set this for you:
+the client is yours and keeps its config private, so this is a precondition rather than a
+guarantee. Reported upstream as
+[daraja-ts#3](https://github.com/ADAMSmugwe/daraja-ts/issues/3), so check whether a later
+release has closed it before carrying the workaround forward.
 
 ### Charging
 
